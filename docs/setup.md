@@ -7,6 +7,7 @@ How to run the project on your own computer, and what is still missing before it
 - [Local addresses](#local-addresses)
 - [Settings](#settings)
 - [Run the tests](#run-the-tests)
+- [Everyday commands](#everyday-commands)
 - [Common problems](#common-problems)
 - [Deployment](#deployment)
 
@@ -147,11 +148,22 @@ The Redis address isn't a setting. It is fixed to `localhost:6379` in `app/worke
 ./cmd.sh check
 ```
 
-Tests need a `.env` file and Tesseract, but no running services. Integration tests are skipped by default. They need Qdrant and the embedding model:
+Tests need a `.env` file and Tesseract, but no running services. The tests in `tests/integration/` use an in-memory search index and run with the rest. The `integration` marker is reserved for tests that need live services. No test uses it yet, so `pytest -m integration` runs nothing.
 
-```bash
-uv run pytest -m integration
-```
+To see how each sample PDF is classified, run `uv run python -m scripts.inspect_pdf_fixtures`.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `./cmd.sh start` | Start the Docker services and the API |
+| `./cmd.sh worker` | Start the worker |
+| `./cmd.sh stop` | Stop the Docker services and keep their data |
+| `./cmd.sh restart` | Restart the Docker services |
+| `./cmd.sh flower` | Start the task monitor outside Docker |
+| `./cmd.sh test`, `check`, `format` | Run tests, check style or fix style |
+
+Run commands from the project folder, because `.env` is read from there. Data is kept in Docker volumes. `docker compose down -v` deletes all of it.
 
 ## Common problems
 
@@ -163,6 +175,8 @@ uv run pytest -m integration
 | Upload fails with `NoSuchBucket` | Create the bucket, then check its name and the storage keys |
 | Document stays `QUEUED` | Start the worker and check that Redis is running. If the upload itself returned an error, delete the document and upload it again |
 | Document is `FAILED` | Read `error` in `GET /files/{document_id}` and the worker output. Processing is retried up to three times |
+| Document stays `PROCESSING` | The worker probably stopped during the work, and the task isn't restarted. Delete the document and upload it again |
+| A PDF fails with "closed or encrypted" | It has a password. Remove the password and upload it again |
 | Images or scans fail | Run `tesseract --version` in the worker's terminal |
 | Chat reports a missing key | Add the key for that model to `.env` and restart the API |
 | No search results | Wait for `COMPLETED`, then check that the document has text |

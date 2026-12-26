@@ -6,6 +6,7 @@ The API stores each upload and returns at once; a separate worker reads and inde
 - [Upload flow](#upload-flow)
 - [Question sequence](#question-sequence)
 - [Where data lives](#where-data-lives)
+- [Stored fields](#stored-fields)
 - [Document status](#document-status)
 - [Code map](#code-map)
 
@@ -58,6 +59,7 @@ flowchart TD
 - A **chunk** is one piece of text that can be found by search.
 - A **dense** embedding captures meaning. A **sparse** one captures exact words. Using both is called hybrid search.
 - A PDF page needs OCR when it has images but no text, or fewer than 80 characters of text with images covering at least half the page. The limits are in `app/services/parsers/pdf/analyzer.py`.
+- Scanned PDFs are read by OCRmyPDF; pages in mixed PDFs are read by PyMuPDF. Both use Tesseract.
 - A PDF with no text and no images is rejected.
 
 ## Question sequence
@@ -104,6 +106,17 @@ Reranking is on by default and can be turned off with `RERANKER_ENABLED`.
 | Redis | Task queue (database 0) and task results (database 1) | API and worker |
 
 The document ID links all of them. Deleting a document removes it from Qdrant, then the chunks, the original file and finally the record.
+
+## Stored fields
+
+| Record | Fields |
+| --- | --- |
+| Document | `filename`, `object_key`, `content_type`, `size`, `status`, `created_at`, `processed_at`, `error`, `content`, `metadata` |
+| Chunk | `document_id`, `chunk_index`, `content`, `created_at`, `metadata` |
+| AI model | `name`, `provider`, `model`, `credential_ref`, `enabled`, generation settings and descriptive details |
+| Qdrant point | Both embeddings, `chunk_id`, `document_id`, `chunk_index`, `content`, `metadata` |
+
+`credential_ref` is the name of the setting that holds the key, never the key itself. The definitions are in `app/models/`; the Qdrant point is built in `app/services/vectors.py`.
 
 ## Document status
 

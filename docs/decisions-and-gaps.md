@@ -31,23 +31,32 @@ Seen in the code. The reasons are inferred, so correct them if they are wrong:
 
 ## Known gaps
 
-Found by reading the code on 26 December 2026.
+Found on 26 December 2026 by reading the code. Items marked ✔ were also confirmed by running the code with stand-ins for the outside services.
 
 ### Can give wrong or missing results
 
-- **Retries can create duplicates.** If processing fails after chunks are saved, the next attempt saves them again. Code: `app/worker/tasks/ingestion.py`.
-- **Spreadsheets, CSVs and images often become one chunk.** Text is split only at blank lines. A test CSV with 5,000 rows became one chunk of about 123,000 characters, too much to match precisely. Code: `app/services/chunking.py`.
+- **Some scanned PDFs lose their text.** ✔ If every page is a scan with a few typed characters on it, such as a page number, only those characters are kept. The document still becomes `COMPLETED`. The OCR step in `app/services/parsers/pdf/image.py` skips pages that already have text.
+- **Only the first page of a multi-page TIFF or GIF is read.** ✔ The rest is dropped without an error. Code: `app/services/parsers/image.py`.
+- **Retries can create duplicates.** ✔ If processing fails after chunks are saved, the next attempt saves them again. Code: `app/worker/tasks/ingestion.py`.
+- **Spreadsheets, CSVs and images often become one chunk.** ✔ Text is split only at blank lines. A test CSV with 5,000 rows became one chunk of about 123,000 characters, too much to match precisely. Code: `app/services/chunking.py`.
 - **Sources have no location.** Chunk metadata is always empty, so an answer can't point to a page, sheet or slide.
-- **An old error can remain.** A document that succeeds on a retry is `COMPLETED` but keeps the earlier `error`.
-- **An upload can stay `QUEUED` forever.** This happens if file storage or Redis fails after the record is created.
+- **Some Office content is skipped.** ✔ Word headers and footers, PowerPoint notes and grouped shapes, and Excel number formats. An Excel formula is empty if the file has no saved result for it.
+- **CSV and text files must be UTF-8.** ✔ In other encodings, characters such as `é` and `£` are replaced.
+- **An old error can remain.** ✔ A document that succeeds on a retry is `COMPLETED` but keeps the earlier `error`.
+- **A document can stay `PROCESSING` forever.** If the worker is stopped or crashes, the task isn't picked up again.
+- **An upload can stay `QUEUED` forever.** ✔ This happens if file storage or Redis fails after the record is created.
+- **Deleting a document while it is being processed** can leave chunks behind in the search index.
+- **The same file can be uploaded twice** and then appears twice in results.
 - **Empty text files are `COMPLETED`** even though nothing in them can be found.
 
 ### Errors
 
-- **System faults can look like user mistakes.** A missing AI key returns 400.
-- **Provider failures cut off a streamed answer** without an error message.
+- **System faults can look like user mistakes.** ✔ A missing AI key returns 400.
+- **Provider failures cut off a streamed answer** without an error message. ✔ In normal chat they return a plain 500.
+- **Unexpected errors have no request ID and no browser access headers.** ✔ A frontend would see them as a network failure.
+- **Permanent failures are retried too,** such as a damaged or locked file.
 - **The app writes no logs of its own.** Only server and Celery output exists.
-- **Search, chat and delete are expected to fail until the first document is indexed,** because the Qdrant collection doesn't exist yet. This was not run.
+- **Search, chat and delete return 500 until the first document is indexed,** because the Qdrant collection doesn't exist yet. ✔
 
 ### Speed and size
 
@@ -55,6 +64,16 @@ Found by reading the code on 26 December 2026.
 - **Each image goes through full-page OCR twice.** Code: `app/services/parsers/image.py`.
 - **Task results include the full document text,** which is also stored in Redis.
 - **Text and metadata share one MongoDB record,** which can't be larger than 16 MB.
+
+### Security
+
+- **Document text can carry instructions to the AI.** The prompt limits answers to the supplied text, but nothing separates trusted from untrusted text.
+- Login is covered under [Needed before production](#needed-before-production).
+
+### Test coverage
+
+- The search and chat endpoints, deletion, reranking, file storage, and the Word, PowerPoint and image parsers have no tests of their own.
+- No test runs against live services.
 
 ### Leftovers
 

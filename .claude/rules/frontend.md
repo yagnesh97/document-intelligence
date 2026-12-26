@@ -39,6 +39,14 @@ frontend/src/
 - Model states so that impossible ones can't exist, for example with a union on `status`.
 - Only `api/client.ts` calls `fetch`.
 
+- Handle every API error in `api/client.ts`: JSON details, plain-text 500s and `error` messages inside a stream.
+
+## Safety and tests
+
+- Show answers and document text as text or sanitized Markdown, never as raw HTML.
+- Never put a secret in frontend code; everything there is public.
+- Test what the user sees and does, with Vitest and Testing Library. Cover the error and empty states.
+
 ## Design
 
 - Two main screens: Documents (upload, status, delete) and Chat (question, answer, sources).

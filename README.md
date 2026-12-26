@@ -148,7 +148,7 @@ For streaming, send the same body to `/chat/stream`. The endpoint returns `text/
 ## Testing and code quality
 
 ```bash
-./cmd.sh test     # all tests except integration tests
+./cmd.sh test     # all tests that need no live services
 ./cmd.sh check    # lint and formatting check
 ./cmd.sh format   # apply lint and formatting fixes
 ```
@@ -186,3 +186,7 @@ The API has no login, so don't expose it to a shared network or the internet as 
 3. Update the affected document in the same pull request.
 
 Do not commit credentials, `.env`, `minio.license` or generated caches.
+
+## License
+
+[MIT](LICENSE)

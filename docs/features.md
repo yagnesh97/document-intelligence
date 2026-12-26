@@ -11,6 +11,7 @@ What each feature does, where its code is and what it can't do yet. Request exam
 - [Stream an answer](#stream-an-answer)
 - [AI models](#ai-models)
 - [Health check](#health-check)
+- [Shared API behaviour](#shared-api-behaviour)
 
 ## Upload documents
 
@@ -36,7 +37,14 @@ The worker turns each file into text.
 | `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp`, `.webp`, `.gif` | OCR | Rows from top to bottom |
 
 - **Code:** `app/services/parsers/`, `app/worker/tasks/ingestion.py`
-- **Limits:** older `.doc` and `.ppt` files are refused. Tables become plain text. A spreadsheet or CSV often becomes [one large chunk](decisions-and-gaps.md#known-gaps).
+- **Limits for all types:** tables become plain text, and OCR reads English only. A spreadsheet or CSV often becomes [one large chunk](decisions-and-gaps.md#known-gaps).
+- **Not read:**
+    - Older `.doc` and `.ppt` files, and PDFs with a password. The first two are refused at upload; the PDF fails during reading.
+    - Pages after the first in a `.tiff` or `.gif`.
+    - Headers and footers in Word.
+    - Speaker notes and grouped shapes in PowerPoint.
+    - Number formats in Excel. `$1,234.50` is read as `1234.5`, and 12.5% as `0.125`. Hidden sheets are read.
+- **Watch out:** a fully scanned PDF that also has a few typed characters on every page, such as page numbers, [loses its scanned text](decisions-and-gaps.md#known-gaps).
 
 ## Track documents
 
@@ -88,7 +96,7 @@ Two models are ready to use once their key is set: `gemini-primary` and `openai-
 
 - **Code:** `app/data/llm_models.json`, `app/services/llm/model_service.py`, `app/services/llm/factory.py`
 - **Good to know:** settings are copied to MongoDB when the API starts. Chat needs the model's database ID, not its name. [How to find it](setup.md#6-find-a-model-id-for-chat).
-- **Limits:** no endpoint lists or edits models.
+- **Limits:** no endpoint lists or edits models. A model with `enabled` set to false is refused. `reasoning_effort` works for Gemini only; for OpenAI it is ignored.
 
 ## Health check
 
@@ -97,3 +105,19 @@ Confirms that the API is running and can reach MongoDB.
 - **Endpoint:** `GET /health`
 - **Code:** `app/api/main.py`
 - **Limits:** it doesn't check Redis, Qdrant, S3 or the worker.
+
+## Shared API behaviour
+
+- **IDs** are 24-character MongoDB IDs, sent as text.
+- **Errors** look like `{"detail": "..."}`.
+
+    | Code | Meaning |
+    | --- | --- |
+    | 400 | Refused value, such as an invalid ID, file type or size |
+    | 404 | Document not found |
+    | 422 | A field is missing or has the wrong type; `detail` is a list |
+    | 500 | System fault; the body is plain text, not JSON |
+
+- **Streaming always starts with 200,** so check each message for `error`. An invalid document ID is the exception and returns 400.
+- **Every reply except a 500** has `X-Request-ID` and `X-Process-Time` headers. Send your own `X-Request-ID` to have it returned. It isn't logged.
+- **Code:** `app/api/middleware.py`, `app/api/main.py`
